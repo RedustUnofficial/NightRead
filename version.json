@@ -1,8 +1,8 @@
 {
-  "versionCode": 46,
-  "versionName": "0.43",
+  "versionCode": 47,
+  "versionName": "0.44",
   "apk": "https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/dist/NightRead.apk",
   "apk2": "https://cdn.jsdelivr.net/gh/alisonredust-sys/NightRead@main/dist/NightRead.apk",
   "page": "https://github.com/alisonredust-sys/NightRead/releases/latest",
-  "notes": "更新检查同时查两个源取较大版本，避免读到缓存旧值"
+  "notes": "更新检查加 GitHub API 源（无缓存），三源取较大版本"
 }

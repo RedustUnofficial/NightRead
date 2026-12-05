@@ -6,13 +6,15 @@ try { LS = window.localStorage; LS.setItem('__t', '1'); LS.removeItem('__t'); } 
 
 const DEFAULT_BG = 8; // 系统自带图集数量
 
-const APP_VER = 46;
-const APP_VER_NAME = '0.43';
+const APP_VER = 47;
+const APP_VER_NAME = '0.44';
 const DEFAULT_UPDATE_URL = 'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json';
 const UPDATE_URLS = [
   'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json',
   'https://cdn.jsdelivr.net/gh/alisonredust-sys/NightRead@main/version.json',
 ];
+// API 直读文件内容，不经过 raw 的 5 分钟 CDN 缓存
+const UPDATE_API = 'https://api.github.com/repos/alisonredust-sys/NightRead/contents/version.json';
 
 const DEFAULT_TUNE = {
   tempShort: 1.0, tempLong: 0.85, tempDoujin: 0.9,
@@ -1375,7 +1377,7 @@ function apiGetUrl(url, cb) {
 function checkUpdate() {
   toast('检查中…');
   let best = null;
-  let pending = UPDATE_URLS.length;
+  let pending = UPDATE_URLS.length + 1;
   let anyOk = false;
 
   const finish = function () {
@@ -1396,20 +1398,38 @@ function checkUpdate() {
       '<div class="srow" style="cursor:default;font-size:12px;color:var(--muted);line-height:1.6">下载完成后会弹出系统安装界面，按提示确认即可。</div>');
   };
 
+  const seen = function (j) {
+    if (j && j.versionCode) {
+      anyOk = true;
+      if (!best || j.versionCode > best.versionCode) best = j;
+    }
+    pending -= 1;
+    if (pending === 0) finish();
+  };
+
   UPDATE_URLS.forEach(function (url) {
     const u = url + (url.indexOf('?') > -1 ? '&' : '?') + 't=' + Date.now();
     apiGetUrl(u, function (code, body) {
-      pending -= 1;
-      if (code === 200) {
-        let j = null;
-        try { j = JSON.parse(body); } catch (e) { }
-        if (j && j.versionCode) {
-          anyOk = true;
-          if (!best || j.versionCode > best.versionCode) best = j;
-        }
-      }
-      if (pending === 0) finish();
+      let j = null;
+      if (code === 200) { try { j = JSON.parse(body); } catch (e) { } }
+      seen(j);
     });
+  });
+
+  apiGetUrl(UPDATE_API + '?t=' + Date.now(), function (code, body) {
+    let j = null;
+    if (code === 200) {
+      try {
+        const d = JSON.parse(body);
+        if (d && d.content) {
+          const bin = atob(String(d.content).replace(/\s/g, ''));
+          let txt = '';
+          try { txt = decodeURIComponent(escape(bin)); } catch (e2) { txt = bin; }
+          j = JSON.parse(txt);
+        }
+      } catch (e) { j = null; }
+    }
+    seen(j);
   });
 }
 
