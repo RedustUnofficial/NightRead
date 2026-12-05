@@ -6,8 +6,8 @@ try { LS = window.localStorage; LS.setItem('__t', '1'); LS.removeItem('__t'); } 
 
 const DEFAULT_BG = 8; // 系统自带图集数量
 
-const APP_VER = 45;
-const APP_VER_NAME = '0.42';
+const APP_VER = 46;
+const APP_VER_NAME = '0.43';
 const DEFAULT_UPDATE_URL = 'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json';
 const UPDATE_URLS = [
   'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json',
@@ -1374,29 +1374,42 @@ function apiGetUrl(url, cb) {
 
 function checkUpdate() {
   toast('检查中…');
-  tryUpdate(0);
-}
+  let best = null;
+  let pending = UPDATE_URLS.length;
+  let anyOk = false;
 
-function tryUpdate(i) {
-  if (i >= UPDATE_URLS.length) {
-    openSheet('<div class="sh-title">检查失败</div>' +
-      '<div class="srow" style="cursor:default;line-height:1.7">两个更新地址都连不上。可能是网络被拦截，或 GitHub 暂时不可达。</div>' +
-      '<div class="srow" style="cursor:default;font-size:12px;color:var(--muted);line-height:1.6">可以挂梯子后重试，或过一会儿再点。</div>');
-    return;
-  }
-  apiGetUrl(UPDATE_URLS[i], function (code, body) {
-    if (code !== 200) { tryUpdate(i + 1); return; }
-    let j = null;
-    try { j = JSON.parse(body); } catch (e) { }
-    if (!j || !j.versionCode) { tryUpdate(i + 1); return; }
-    if (j.versionCode <= APP_VER) {
-      openSheet('<div class="sh-title">已是最新</div><div class="srow" style="cursor:default">当前 v' + APP_VER_NAME + '（' + APP_VER + '），线上 ' + esc(j.versionName || '') + '（' + j.versionCode + '）</div>');
+  const finish = function () {
+    if (!anyOk || !best) {
+      openSheet('<div class="sh-title">检查失败</div>' +
+        '<div class="srow" style="cursor:default;line-height:1.7">两个更新地址都连不上。可能是网络被拦截，或 GitHub 暂时不可达。</div>' +
+        '<div class="srow" style="cursor:default;font-size:12px;color:var(--muted);line-height:1.6">可以挂梯子后重试，或过一会儿再点。</div>');
       return;
     }
-    openSheet('<div class="sh-title">有新版本 v' + esc(j.versionName || '') + '</div>' +
-      '<div class="srow" style="cursor:default;line-height:1.7">' + esc(j.notes || '') + '</div>' +
-      '<div class="srow" data-act="doupdate" data-url="' + esc(j.apk || '') + '" data-alt="' + esc(j.apk2 || '') + '">立即更新</div>' +
+    // 两个源都查，取版本号较大的那个：raw 与 jsDelivr 的缓存时间不同，单看一个会读到旧版本
+    if (best.versionCode <= APP_VER) {
+      openSheet('<div class="sh-title">已是最新</div><div class="srow" style="cursor:default">当前 v' + APP_VER_NAME + '（' + APP_VER + '），线上 ' + esc(best.versionName || '') + '（' + best.versionCode + '）</div>');
+      return;
+    }
+    openSheet('<div class="sh-title">有新版本 v' + esc(best.versionName || '') + '</div>' +
+      '<div class="srow" style="cursor:default;line-height:1.7">' + esc(best.notes || '') + '</div>' +
+      '<div class="srow" data-act="doupdate" data-url="' + esc(best.apk || '') + '" data-alt="' + esc(best.apk2 || '') + '">立即更新</div>' +
       '<div class="srow" style="cursor:default;font-size:12px;color:var(--muted);line-height:1.6">下载完成后会弹出系统安装界面，按提示确认即可。</div>');
+  };
+
+  UPDATE_URLS.forEach(function (url) {
+    const u = url + (url.indexOf('?') > -1 ? '&' : '?') + 't=' + Date.now();
+    apiGetUrl(u, function (code, body) {
+      pending -= 1;
+      if (code === 200) {
+        let j = null;
+        try { j = JSON.parse(body); } catch (e) { }
+        if (j && j.versionCode) {
+          anyOk = true;
+          if (!best || j.versionCode > best.versionCode) best = j;
+        }
+      }
+      if (pending === 0) finish();
+    });
   });
 }
 

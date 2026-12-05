@@ -1,8 +1,8 @@
 {
-  "versionCode": 45,
-  "versionName": "0.42",
+  "versionCode": 46,
+  "versionName": "0.43",
   "apk": "https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/dist/NightRead.apk",
   "apk2": "https://cdn.jsdelivr.net/gh/alisonredust-sys/NightRead@main/dist/NightRead.apk",
   "page": "https://github.com/alisonredust-sys/NightRead/releases/latest",
-  "notes": "同人/长评终于把用户填的要求发给模型，并要求主角配角照做"
+  "notes": "更新检查同时查两个源取较大版本，避免读到缓存旧值"
 }
