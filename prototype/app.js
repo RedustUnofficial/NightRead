@@ -6,8 +6,8 @@ try { LS = window.localStorage; LS.setItem('__t', '1'); LS.removeItem('__t'); } 
 
 const DEFAULT_BG = 8; // 系统自带图集数量
 
-const APP_VER = 44;
-const APP_VER_NAME = '0.41';
+const APP_VER = 45;
+const APP_VER_NAME = '0.42';
 const DEFAULT_UPDATE_URL = 'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json';
 const UPDATE_URLS = [
   'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json',
@@ -197,7 +197,11 @@ function buildChain(kind, src, angle, styleIdx, n, pre, analysis, comments) {
   if (kind === 'long') {
     return [
       { role: 'system', content: buildSystem('long', styleIdx, n) },
-      { role: 'user', content: '请从各个角度对这篇小说进行赏析：写 ' + n + ' 篇长评，赏析体，格式按系统要求。\n\n' + head },
+      {
+        role: 'user',
+        content: (angle ? '这次的要求（必须照做）：' + angle + '。\n\n' : '') +
+          '请从各个角度对这篇小说进行赏析：写 ' + n + ' 篇长评，赏析体，格式按系统要求。\n\n' + head,
+      },
     ];
   }
 
@@ -206,7 +210,12 @@ function buildChain(kind, src, angle, styleIdx, n, pre, analysis, comments) {
     task = (angle ? '围绕「' + angle + '」这个角度，' : '') +
       '现在写正好 ' + n + ' 条短评。重读上面的赏析与已有评论，保持同一群读者的语气，但不要重复已有的角度和措辞。';
   } else {
-    task = '现在写 1 篇同人。基于上面的正文与设定集，另起一个与原文情节不同的故事。不要写评论，不要写赏析。';
+    task = (angle ? '这次的要求（必须严格照做）：' + angle + '。\n\n' : '') +
+      '现在写 1 篇同人。基于上面的正文与设定集，另起一个与原文情节不同的故事。不要写评论，不要写赏析。';
+    if (angle) {
+      task += '\n在人物上按上面的要求执行：点名的主角就是本篇的视角与主要笔墨所在；' +
+        '要求里排除的人物不要成为主要角色，也不要占据主要篇幅，最多一笔带过。';
+    }
   }
 
   // 同人：单轮。多轮里那段「赏析 + 评论」会把模型带回评论腔，
