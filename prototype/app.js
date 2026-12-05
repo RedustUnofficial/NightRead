@@ -6,8 +6,8 @@ try { LS = window.localStorage; LS.setItem('__t', '1'); LS.removeItem('__t'); } 
 
 const DEFAULT_BG = 8; // 系统自带图集数量
 
-const APP_VER = 41;
-const APP_VER_NAME = '0.38';
+const APP_VER = 42;
+const APP_VER_NAME = '0.39';
 const DEFAULT_UPDATE_URL = 'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json';
 const UPDATE_URLS = [
   'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json',
@@ -192,15 +192,13 @@ function baseCommentsFor(s, key) {
 function buildChain(kind, src, angle, styleIdx, n, pre, analysis, comments) {
   const text = String(src || '');
   const head = (pre || '') + '正文：\n' + THREE + '\n' + text + '\n' + THREE;
-  const msgs = [{ role: 'system', content: buildSystem(kind, styleIdx, n) }];
 
-  // 长评：本身就是赏析，单轮
+  // 长评：本身就承担赏析，单轮
   if (kind === 'long') {
-    msgs.push({
-      role: 'user',
-      content: '请从各个角度对这篇小说进行赏析：写 ' + n + ' 篇长评，赏析体，格式按系统要求。\n\n' + head,
-    });
-    return msgs;
+    return [
+      { role: 'system', content: buildSystem('long', styleIdx, n) },
+      { role: 'user', content: '请从各个角度对这篇小说进行赏析：写 ' + n + ' 篇长评，赏析体，格式按系统要求。\n\n' + head },
+    ];
   }
 
   let task;
@@ -211,19 +209,28 @@ function buildChain(kind, src, angle, styleIdx, n, pre, analysis, comments) {
     task = '现在写 1 篇同人。基于上面的正文与设定集，另起一个与原文情节不同的故事。不要写评论，不要写赏析。';
   }
 
-  // 没有赏析时退化为单轮（正文 + 任务）
+  // 没有赏析：退化为单轮，system 直接承载任务
   if (!analysis) {
-    msgs.push({ role: 'user', content: task + '\n\n' + head });
-    return msgs;
+    return [
+      { role: 'system', content: buildSystem(kind, styleIdx, n) },
+      { role: 'user', content: task + '\n\n' + head },
+    ];
   }
 
+  // 多轮：system 只放人设与硬性要求；任务与输出格式放在每一轮的 user 里，
+  // 否则 system 的「写同人/只输出 JSON」会和中间的赏析、评论回合互相矛盾。
+  const msgs = [{ role: 'system', content: BASE_RULE }];
   msgs.push({ role: 'user', content: '请从各个角度对这篇小说进行赏析。\n\n' + head });
   msgs.push({ role: 'assistant', content: analysis });
   if (comments) {
     msgs.push({ role: 'user', content: '请以某短篇小说网站读者的身份，写一系列多个角度的评论。' });
     msgs.push({ role: 'assistant', content: comments });
   }
-  msgs.push({ role: 'user', content: task });
+  msgs.push({
+    role: 'user',
+    content: '接下来换一种写法，不要延续上面的评论腔调。\n\n' +
+      buildSystem(kind, styleIdx, n) + '\n\n' + task,
+  });
   return msgs;
 }
 
