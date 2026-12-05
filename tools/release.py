@@ -10,7 +10,7 @@ import os
 import shutil
 import sys
 
-ROOT = r'L:\HarnessTest20260904'
+ROOT = r'L:\HarnessTest20260904\Novel'
 APK = os.path.join(ROOT, 'dist', 'NightRead.apk')
 
 

@@ -11,7 +11,7 @@ import os
 import shutil
 import sys
 
-ROOT = r'L:\HarnessTest20260904'
+ROOT = r'L:\HarnessTest20260904\Novel'
 
 # 原样整目录带走的
 TREES = [

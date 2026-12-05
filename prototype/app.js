@@ -6,8 +6,8 @@ try { LS = window.localStorage; LS.setItem('__t', '1'); LS.removeItem('__t'); } 
 
 const DEFAULT_BG = 8; // 系统自带图集数量
 
-const APP_VER = 39;
-const APP_VER_NAME = '0.36';
+const APP_VER = 40;
+const APP_VER_NAME = '0.37';
 const DEFAULT_UPDATE_URL = 'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json';
 const UPDATE_URLS = [
   'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json',
@@ -1575,11 +1575,22 @@ function vCharEdit() {
   const isNew = !charById(cur().params.cid);
 
   return '<div class="screen">' +
-    '<div class="hdr"><button class="back" data-act="back"><span class="arw">‹</span>取消</button>' +
+    '<div class="hdr"><button class="back" data-act="charcancel"><span class="arw">‹</span>取消</button>' +
     '<div class="title">' + (isNew ? '新建角色' : '编辑角色') + '</div>' +
     '<button class="act primary" data-act="charsave">保存</button></div>' +
     '<div class="scroll ed-scroll">' + av + grpHTML +
     '<div class="ed-gap"></div></div></div>';
+}
+
+let charSaveT = null;
+
+function charTouch(obj) {
+  S.characters = S.characters || [];
+  if (S.characters.indexOf(obj) < 0) S.characters.unshift(obj);
+  if (!obj.name) obj.name = '无名';
+  obj.at = Date.now();
+  clearTimeout(charSaveT);
+  charSaveT = setTimeout(function () { save(); }, 350);
 }
 
 function charSave() {
@@ -1594,6 +1605,7 @@ function charSave() {
   obj.at = Date.now();
   S.characters = S.characters || [];
   if (isDraft || S.characters.indexOf(obj) < 0) S.characters.unshift(obj);
+  clearTimeout(charSaveT);
   save();
   toast('已保存');
   nav.stack.pop();
@@ -1957,6 +1969,17 @@ document.addEventListener('click', (e) => {
   if (act === 'openchar') { haptic(); go('char', { cid: el.dataset.cid }); return; }
   if (act === 'charedit') { haptic(); nav.stack.push({ view: 'charedit', params: { cid: cur().params.cid } }); render(); return; }
   if (act === 'charsave') { charSave(); return; }
+  if (act === 'charcancel') {
+    const o = curCharDraft();
+    const blank = o && !charGet(o, 'name') && !charGet(o, 'identity') && !charGet(o, 'background');
+    if (blank) {
+      S.characters = (S.characters || []).filter(function (x) { return x !== o; });
+      save();
+    }
+    nav.stack.pop();
+    render();
+    return;
+  }
   if (act === 'cftoggle') {
     const g = el.dataset.g;
     const box = el.parentNode;
@@ -2662,6 +2685,15 @@ document.addEventListener('keydown', function (e) {
   const el = e.target;
   if (!el || el.id !== 'q') return;
   if (e.key === 'Enter') { e.preventDefault(); applySearch(); }
+});
+
+document.addEventListener('input', function (e) {
+  const cf = e.target;
+  if (!cf || !cf.classList || !cf.classList.contains('cf')) return;
+  const obj = curCharDraft();
+  if (!obj) return;
+  charSet(obj, cf.dataset.k, cf.value);
+  charTouch(obj);
 });
 
 document.addEventListener('input', function (e) {
