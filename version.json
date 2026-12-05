@@ -1,8 +1,8 @@
 {
-  "versionCode": 42,
-  "versionName": "0.39",
+  "versionCode": 43,
+  "versionName": "0.40",
   "apk": "https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/dist/NightRead.apk",
   "apk2": "https://cdn.jsdelivr.net/gh/alisonredust-sys/NightRead@main/dist/NightRead.apk",
   "page": "https://github.com/alisonredust-sys/NightRead/releases/latest",
-  "notes": "修复多轮链上下文矛盾：system 只放人设，任务与JSON格式移到末轮"
+  "notes": "系列评论与赏析纳入设定集，未登场角色也能被提及"
 }

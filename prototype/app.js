@@ -6,8 +6,8 @@ try { LS = window.localStorage; LS.setItem('__t', '1'); LS.removeItem('__t'); } 
 
 const DEFAULT_BG = 8; // 系统自带图集数量
 
-const APP_VER = 42;
-const APP_VER_NAME = '0.39';
+const APP_VER = 43;
+const APP_VER_NAME = '0.40';
 const DEFAULT_UPDATE_URL = 'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json';
 const UPDATE_URLS = [
   'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json',
@@ -417,8 +417,21 @@ function sourceTextFor(key, sid) {
     return parts.join('\n\n');
   }
 
-  // 系列评论：所有正文
-  if (key.startsWith('s')) return s.works.map((w) => w.text).join('\n');
+  // 系列评论：所有正文 + 设定集（设定集里的角色即便还没出场，读者也从设定里知道）
+  if (key.startsWith('s')) {
+    const parts = [];
+    const body = (s.works || []).map(function (w) {
+      return '《' + (w.title || '正文') + '》\n' + (w.text || '');
+    }).join('\n\n');
+    if (body) parts.push('【正文】\n' + body);
+    if (s.codex && s.codex.length) {
+      parts.push('【设定集（读者已知的背景设定；可以引用，但不要编造正文里没写到过的情节）】\n' +
+        s.codex.map(function (c) {
+          return (c.title || '') + '：' + (c.body || '');
+        }).join('\n\n'));
+    }
+    return parts.join('\n\n');
+  }
 
   // 单章评论：只发这一章
   const c = cur();
