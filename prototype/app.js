@@ -6,8 +6,8 @@ try { LS = window.localStorage; LS.setItem('__t', '1'); LS.removeItem('__t'); } 
 
 const DEFAULT_BG = 8; // 系统自带图集数量
 
-const APP_VER = 43;
-const APP_VER_NAME = '0.40';
+const APP_VER = 44;
+const APP_VER_NAME = '0.41';
 const DEFAULT_UPDATE_URL = 'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json';
 const UPDATE_URLS = [
   'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json',
@@ -209,6 +209,18 @@ function buildChain(kind, src, angle, styleIdx, n, pre, analysis, comments) {
     task = '现在写 1 篇同人。基于上面的正文与设定集，另起一个与原文情节不同的故事。不要写评论，不要写赏析。';
   }
 
+  // 同人：单轮。多轮里那段「赏析 + 评论」会把模型带回评论腔，
+  // 而且 system 的「评论区」人设与写小说冲突。赏析和评论改成参考资料塞进同一条 user。
+  if (kind === 'doujin') {
+    const refs = [];
+    if (analysis) refs.push('【此前的赏析（用来把握人物与语气，不要照抄，也不要写成评论）】\n' + analysis.slice(0, 2500));
+    if (comments) refs.push('【此前读者的评论（只用来了解读者在意什么，不要写成评论）】\n' + comments.slice(0, 1500));
+    return [
+      { role: 'system', content: buildSystem('doujin', styleIdx, n) },
+      { role: 'user', content: task + '\n\n' + head + (refs.length ? '\n\n' + refs.join('\n\n') : '') },
+    ];
+  }
+
   // 没有赏析：退化为单轮，system 直接承载任务
   if (!analysis) {
     return [
@@ -217,8 +229,8 @@ function buildChain(kind, src, angle, styleIdx, n, pre, analysis, comments) {
     ];
   }
 
-  // 多轮：system 只放人设与硬性要求；任务与输出格式放在每一轮的 user 里，
-  // 否则 system 的「写同人/只输出 JSON」会和中间的赏析、评论回合互相矛盾。
+  // 短评多轮：system 只放人设与硬性要求；任务与输出格式放在每一轮的 user 里，
+  // 否则 system 的「只输出 JSON」会和中间的赏析回合互相矛盾。
   const msgs = [{ role: 'system', content: BASE_RULE }];
   msgs.push({ role: 'user', content: '请从各个角度对这篇小说进行赏析。\n\n' + head });
   msgs.push({ role: 'assistant', content: analysis });
@@ -502,7 +514,7 @@ function generate(sid, key, kind, isRetry) {
   if (!S.api.key) { st.err = 'nokey'; render(); return; }
   st.loading = true;
   st.t0 = Date.now();
-  st.phase = (kind === 'long') ? 'writing' : 'analysis';
+  st.phase = (kind === 'long' || kind === 'doujin') ? 'writing' : 'analysis';
   render();
 
   if (!s.gen) s.gen = {};
@@ -545,6 +557,10 @@ function generate(sid, key, kind, isRetry) {
   if (kind === 'long') { write(''); return; }
 
   const existing = analysisTextFor(s, key);
+
+  // 同人：有赏析就拿来当参考资料，没有就直接写，不额外补一次赏析
+  if (kind === 'doujin') { write(existing); return; }
+
   if (existing && analysisFresh(s, key)) { write(existing); return; }
 
   // 先补赏析

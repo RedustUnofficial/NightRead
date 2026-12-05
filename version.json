@@ -1,8 +1,8 @@
 {
-  "versionCode": 43,
-  "versionName": "0.40",
+  "versionCode": 44,
+  "versionName": "0.41",
   "apk": "https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/dist/NightRead.apk",
   "apk2": "https://cdn.jsdelivr.net/gh/alisonredust-sys/NightRead@main/dist/NightRead.apk",
   "page": "https://github.com/alisonredust-sys/NightRead/releases/latest",
-  "notes": "系列评论与赏析纳入设定集，未登场角色也能被提及"
+  "notes": "同人改回单轮：赏析与评论降为参考资料，避免被带成评论腔"
 }
