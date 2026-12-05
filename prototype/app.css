@@ -1012,3 +1012,7 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .cf-body{display:none;padding:0 2px 6px}
 .cf-grp.open .cf-body{display:block}
 .cf-body .ed-f{padding:0 14px}
+
+/* 赏析入口 */
+.alink{background:none;border:0;color:var(--muted);font-size:12px;padding:6px 0;cursor:pointer}
+.alink:active{color:var(--ink)}

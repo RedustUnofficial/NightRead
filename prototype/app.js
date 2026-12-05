@@ -6,8 +6,8 @@ try { LS = window.localStorage; LS.setItem('__t', '1'); LS.removeItem('__t'); } 
 
 const DEFAULT_BG = 8; // 系统自带图集数量
 
-const APP_VER = 40;
-const APP_VER_NAME = '0.37';
+const APP_VER = 41;
+const APP_VER_NAME = '0.38';
 const DEFAULT_UPDATE_URL = 'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json';
 const UPDATE_URLS = [
   'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json',
@@ -118,22 +118,116 @@ function TUNE() {
 
 const THREE = String.fromCharCode(34, 34, 34);
 
-function buildUser(kind, src, angle, pre) {
-  const t = TUNE();
-  let text = String(src || '');
-  if (t.limitCtx) text = text.slice(0, t.ctxChars || 6000);
-  const n = kind === 'short' ? 10 : (kind === 'long' ? 2 : 1);
-  let u = '';
-  if (angle) {
-    u += kind === 'short'
-      ? '生成一批' + n + '条关于' + angle + '的短评。\n\n'
-      : '生成' + n + '篇关于' + angle + '的' + (kind === 'long' ? '长评' : '同人') + '。\n\n';
-  }
-  u += (pre || '') + '正文：\n' + THREE + '\n' + text + '\n' + THREE + '\n';
-  return u;
+/* ---------- 对话链：赏析 → 评论 → 定向/同人 ---------- */
+
+function analysisKeyFor(key) {
+  if (key.indexOf('work:') === 0) return key.replace(/:short$/, ':long');
+  if (key === 'doujin' || key === 'series_short' || key === 'series_long') return 'series_long';
+  return key;
 }
 
-function buildPayload(kind, src, angle, styleIdx, n, pre) {
+function renderAnalysis(items, budget) {
+  if (!items || !items.length) return '';
+  budget = budget || 6000;
+  let out = '';
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const t = (it.title ? '《' + it.title + '》\n' : '') + (it.body || []).join('\n\n');
+    if (out.length + t.length > budget) {
+      out += (out ? '\n\n' : '') + t.slice(0, Math.max(0, budget - out.length - 2)) + '……';
+      break;
+    }
+    out += (out ? '\n\n' : '') + t;
+  }
+  return out.trim();
+}
+
+function renderComments(items, budget) {
+  budget = budget || 3000;
+  let out = '';
+  (items || []).forEach(function (c) {
+    const t = ((c.p && c.p.n) ? c.p.n + '：' : '') + (c.text || '');
+    if (out.length >= budget) return;
+    out += (out ? '\n' : '') + t;
+  });
+  if (out.length > budget) out = out.slice(0, budget - 2) + '……';
+  return out.trim();
+}
+
+function srcSig(text) {
+  const t = String(text || '');
+  let h = 5381;
+  for (let i = 0; i < t.length; i += 7) h = ((h << 5) + h + t.charCodeAt(i)) | 0;
+  return t.length + ':' + h;
+}
+
+function analysisStreamOf(s, key) {
+  const akey = analysisKeyFor(key);
+  const g = genOf(s, akey);
+  return g.streams[''] || null;
+}
+
+function analysisTextFor(s, key) {
+  const st = analysisStreamOf(s, key);
+  if (!st || !st.batches || !st.batches.length) return '';
+  return renderAnalysis(st.batches[st.batches.length - 1], 6000);
+}
+
+function analysisFresh(s, key) {
+  const st = analysisStreamOf(s, key);
+  if (!st || !st.batches || !st.batches.length) return false;
+  if (!st.srcSig) return true;              // 老数据：视为可用，不反复重建
+  return st.srcSig === srcSig(sourceTextFor(analysisKeyFor(key), cur().params.sid));
+}
+
+function baseCommentsFor(s, key) {
+  const bkey = key === 'doujin' ? 'series_short' : key.replace(/:long$/, ':short');
+  const g = s.gen && s.gen[bkey];
+  if (!g || !g.streams) return '';
+  const st = g.streams[''];
+  if (!st || !st.batches || !st.batches.length) return '';
+  return renderComments(st.batches[0], 3000);
+}
+
+function buildChain(kind, src, angle, styleIdx, n, pre, analysis, comments) {
+  const text = String(src || '');
+  const head = (pre || '') + '正文：\n' + THREE + '\n' + text + '\n' + THREE;
+  const msgs = [{ role: 'system', content: buildSystem(kind, styleIdx, n) }];
+
+  // 长评：本身就是赏析，单轮
+  if (kind === 'long') {
+    msgs.push({
+      role: 'user',
+      content: '请从各个角度对这篇小说进行赏析：写 ' + n + ' 篇长评，赏析体，格式按系统要求。\n\n' + head,
+    });
+    return msgs;
+  }
+
+  let task;
+  if (kind === 'short') {
+    task = (angle ? '围绕「' + angle + '」这个角度，' : '') +
+      '现在写正好 ' + n + ' 条短评。重读上面的赏析与已有评论，保持同一群读者的语气，但不要重复已有的角度和措辞。';
+  } else {
+    task = '现在写 1 篇同人。基于上面的正文与设定集，另起一个与原文情节不同的故事。不要写评论，不要写赏析。';
+  }
+
+  // 没有赏析时退化为单轮（正文 + 任务）
+  if (!analysis) {
+    msgs.push({ role: 'user', content: task + '\n\n' + head });
+    return msgs;
+  }
+
+  msgs.push({ role: 'user', content: '请从各个角度对这篇小说进行赏析。\n\n' + head });
+  msgs.push({ role: 'assistant', content: analysis });
+  if (comments) {
+    msgs.push({ role: 'user', content: '请以某短篇小说网站读者的身份，写一系列多个角度的评论。' });
+    msgs.push({ role: 'assistant', content: comments });
+  }
+  msgs.push({ role: 'user', content: task });
+  return msgs;
+}
+
+function buildPayload(kind, src, angle, styleIdx, n, pre, analysis, comments) {
   const t = TUNE();
   return {
     model: S.api.model || 'deepseek-flash',
@@ -143,10 +237,7 @@ function buildPayload(kind, src, angle, styleIdx, n, pre) {
       ? (kind === 'short' ? t.maxShort : (kind === 'long' ? t.maxLong : t.maxDoujin))
       : 393216,
     top_p: t.enabled ? t.topP : 1,
-    messages: [
-      { role: 'system', content: buildSystem(kind, styleIdx, n) },
-      { role: 'user', content: buildUser(kind, src, angle, pre) },
-    ],
+    messages: buildChain(kind, src, angle, styleIdx, n, pre, analysis, comments),
   };
 }
 
@@ -355,6 +446,29 @@ function priorTextFor(key, sid) {
     '\n\n读者已经读过上面的篇目。评论不能把已经发生的事当成没发生，也不能提到还没写到的内容。\n\n';
 }
 
+function runStage(sid, kind, key, angle, styleIdx, n, pre, analysis, comments, cb) {
+  const s = seriesById(sid);
+  const payload = buildPayload(kind, sourceTextFor(key, sid), angle, styleIdx, n, pre, analysis, comments);
+  apiPost('/chat/completions', payload, function (code, body) {
+    if (code === -2 || code === -1) { cb(code, null); return; }
+    if (code !== 200) { cb(code, null, apiErrMsg(body)); return; }
+    const r = parseReply(kind, body, s);
+    if (r.err) { cb(-3, null, r.err, r.code || ''); return; }
+    if (!r.items || !r.items.length) { cb(-4, null); return; }
+    cb(0, r.items);
+  });
+}
+
+function stageErrText(code, msg, errCode) {
+  if (code === -2) return 'timeout';
+  if (code === -1) return 'net';
+  if (code === -3) return msg || 'parse';
+  if (code === -4) return 'empty';
+  if (code === 401) return 'auth';
+  if (code === 402) return 'nobalance';
+  return 'HTTP ' + code;
+}
+
 function generate(sid, key, kind, isRetry) {
   const s = seriesById(sid);
   if (!s) return;
@@ -364,43 +478,66 @@ function generate(sid, key, kind, isRetry) {
   if (st.loading) return;
   st.err = '';
   st.errMsg = '';
+  st.errCode = '';
   if (!S.api.key) { st.err = 'nokey'; render(); return; }
   st.loading = true;
   st.t0 = Date.now();
+  st.phase = (kind === 'long') ? 'writing' : 'analysis';
   render();
+
   if (!s.gen) s.gen = {};
   const styleIdx = s.gen._style || 0;
   s.gen._style = (styleIdx + 1) % 5;
   const tt = TUNE();
-  const n = kind === 'short' ? 10 : (kind === 'long' ? 2 : 1);
-  const payload = buildPayload(kind, sourceTextFor(key, sid), angle, styleIdx, n, priorTextFor(key, sid) + charContextFor(sid));
-  apiPost('/chat/completions', payload, function (code, body) {
+  const n = kind === 'short' ? tt.perShort || 10 : (kind === 'long' ? 2 : 1);
+  const pre = priorTextFor(key, sid) + charContextFor(sid);
+
+  const fail = function (code, msg, errCode) {
     st.loading = false;
-    if (code === -2) { st.err = 'nokey'; render(); return; }
-    if (code === -2 || code === -1) {
-      // 切后台常常把连接掐断，先静默重试一次
-      if (!isRetry) {
-        st.loading = false;
-        render();
-        setTimeout(function () { generate(sid, key, kind, true); }, 1200);
-        return;
-      }
+    st.phase = '';
+    if ((code === -1 || code === -2) && !isRetry) {
       st.loading = false;
-      st.err = (code === -2 ? 'timeout' : 'net');
       render();
+      setTimeout(function () { generate(sid, key, kind, true); }, 1200);
       return;
     }
-    if (code !== 200) {
-      st.err = (code === 401 ? 'auth' : (code === 402 ? 'nobalance' : 'HTTP ' + code));
-      st.errMsg = apiErrMsg(body);
-      render(); return;
-    }
-    const r = parseReply(kind, body, s);
-    if (r.err) { st.err = r.err; st.errCode = r.code || ''; render(); return; }
-    if (!r.items || !r.items.length) { st.err = 'empty'; render(); return; }
-    st.batches.push(r.items);
-    st.page = st.batches.length - 1;
-    save(); render();
+    st.err = stageErrText(code, msg, errCode);
+    if (msg && st.err === msg) st.errMsg = '';
+    if (errCode === 'length') st.errCode = 'length';
+    render();
+  };
+
+  const write = function (analysisText) {
+    st.phase = 'writing';
+    render();
+    const comments = (kind === 'short' && angle) || kind === 'doujin' ? baseCommentsFor(s, key) : '';
+    runStage(sid, kind, key, angle, styleIdx, n, pre, analysisText, comments, function (code, items, msg, errCode) {
+      st.loading = false;
+      st.phase = '';
+      if (code !== 0) { fail(code, msg, errCode); return; }
+      st.batches.push(items);
+      st.page = st.batches.length - 1;
+      save(); render();
+    });
+  };
+
+  // 长评：本身就是赏析
+  if (kind === 'long') { write(''); return; }
+
+  const existing = analysisTextFor(s, key);
+  if (existing && analysisFresh(s, key)) { write(existing); return; }
+
+  // 先补赏析
+  const akey = analysisKeyFor(key);
+  const ag = genOf(s, akey);
+  const ast = ag.streams[''] || (ag.streams[''] = { batches: [], page: 0, loading: false });
+  runStage(sid, 'long', akey, '', styleIdx, 2, pre, '', '', function (code, items, msg, errCode) {
+    if (code !== 0) { fail(code, msg, errCode); return; }
+    ast.batches.push(items);
+    ast.page = ast.batches.length - 1;
+    ast.srcSig = srcSig(sourceTextFor(akey, sid));
+    save();
+    write(renderAnalysis(items, 6000));
   });
 }
 
@@ -707,6 +844,20 @@ function searchBar(angle, presets, showChips, opts) {
   ${showChips && !angle ? `<div class="chips">${presets.map((w) => `<button class="chip" data-act="search" data-w="${w}">${w}</button>`).join('')}</div>` : ''}`;
 }
 
+function phaseLine(st, kind) {
+  if (!st || !st.phase) return '';
+  let t = '正在写评论…';
+  if (st.phase === 'analysis') t = '正在生成赏析…';
+  else if (kind === 'doujin') t = '正在写同人…';
+  else if (kind === 'long') t = '正在写长评…';
+  return '<div class="pad dim small" style="padding-bottom:2px">' + t + '</div>';
+}
+
+function analysisLink(s, key) {
+  if (!analysisTextFor(s, key)) return '';
+  return '<div class="pad" style="padding-top:0"><button class="alink" data-act="golong">已基于赏析生成 · 查看赏析 ›</button></div>';
+}
+
 function commentBlock(s, key, kind) {
   const angle = cur().params.angle || '';
   const st = streamOf(s, key, angle);
@@ -721,10 +872,10 @@ function commentBlock(s, key, kind) {
     if (!st.loading) { setTimeout(() => generate(s.id, key, kind), 30); }
     return `<div class="pad">${searchBar(angle, PRESETS.short, true)}</div>` + skeleton(5);
   }
-  if (st.loading) return `<div class="pad">${searchBar(angle, PRESETS.short, true)}</div>` + skeleton(5);
+  if (st.loading) return `<div class="pad">${searchBar(angle, PRESETS.short, true)}</div>` + phaseLine(st, kind) + skeleton(5);
   const batch = st.batches[st.page] || [];
   if (!batch.length) return `<div class="pad">${searchBar(angle, PRESETS.short, true)}</div>` + emptyBox('还没有评论', '点生成，或换个角度', '', '');
-  return `<div class="pad">${searchBar(angle, PRESETS.short, true)}</div>
+  return `<div class="pad">${searchBar(angle, PRESETS.short, true)}</div>` + analysisLink(s, key) + `
     <div>${batch.map((c) => `<div class="cmt" data-longpress="cmt" data-cid="${c.id}" data-key="${key}">
       ${avatarOf(c.p.n, c.p.h)}
       <div class="cmt-main">
@@ -748,7 +899,7 @@ function longBlock(s, key) {
     if (!st.loading) { setTimeout(() => generate(s.id, key, 'long'), 30); }
     return `<div class="pad">${searchBar(angle, PRESETS.long, true)}</div>` + skeleton(2);
   }
-  if (st.loading) return `<div class="pad">${searchBar(angle, PRESETS.long, true)}</div>` + skeleton(2);
+  if (st.loading) return `<div class="pad">${searchBar(angle, PRESETS.long, true)}</div>` + phaseLine(st, 'long') + skeleton(2);
   const batch = st.batches[st.page] || [];
   return `<div class="pad">${searchBar(angle, PRESETS.long, true)}</div>
     <div style="padding-top:12px">${batch.map((it) => `<div class="longcard" data-longpress="cv" data-cid="${it.id}" data-key="${key}">
@@ -934,6 +1085,7 @@ function vDoujin() {
       ${hdr('同人')}
       <div class="scroll">
         <div class="pad">${searchBar(cur().params.angle || '', PRESETS.doujin, false, { fav: true })}</div>
+        ${phaseLine(st, 'doujin')}
         ${skeleton(1)}
       </div>
       ${pager(st.page, st.batches.length, key, true)}
@@ -1967,6 +2119,13 @@ document.addEventListener('click', (e) => {
   if (act === 'chip') { applySearch(el.dataset.w); return; }
   if (act === 'newchar') { haptic(); nav.stack.push({ view: 'charedit', params: { draft: newCharObj() } }); render(); return; }
   if (act === 'openchar') { haptic(); go('char', { cid: el.dataset.cid }); return; }
+  if (act === 'golong') {
+    haptic();
+    if (c.view === 'work') { nav.tab.work = 'long'; render(); return; }
+    if (c.view === 'sreview') { nav.tab.sreview = 'long'; render(); return; }
+    if (c.view === 'doujin') { nav.tab.sreview = 'long'; go('sreview', { sid: c.params.sid }); return; }
+    return;
+  }
   if (act === 'charedit') { haptic(); nav.stack.push({ view: 'charedit', params: { cid: cur().params.cid } }); render(); return; }
   if (act === 'charsave') { charSave(); return; }
   if (act === 'charcancel') {
