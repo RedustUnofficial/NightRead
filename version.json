@@ -1,8 +1,8 @@
 {
-  "versionCode": 47,
-  "versionName": "0.44",
-  "apk": "https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/dist/NightRead.apk",
-  "apk2": "https://cdn.jsdelivr.net/gh/alisonredust-sys/NightRead@main/dist/NightRead.apk",
-  "page": "https://github.com/alisonredust-sys/NightRead/releases/latest",
-  "notes": "更新检查加 GitHub API 源（无缓存），三源取较大版本"
+  "versionCode": 48,
+  "versionName": "0.45",
+  "apk": "https://raw.githubusercontent.com/RedustUnofficial/NightRead/main/dist/NightRead.apk",
+  "apk2": "https://cdn.jsdelivr.net/gh/RedustUnofficial/NightRead@main/dist/NightRead.apk",
+  "page": "https://github.com/RedustUnofficial/NightRead/releases/latest",
+  "notes": "迁移到 RedustUnofficial 账号；更新源已同步改指新仓库"
 }

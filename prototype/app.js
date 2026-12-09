@@ -6,15 +6,15 @@ try { LS = window.localStorage; LS.setItem('__t', '1'); LS.removeItem('__t'); } 
 
 const DEFAULT_BG = 8; // 系统自带图集数量
 
-const APP_VER = 47;
-const APP_VER_NAME = '0.44';
-const DEFAULT_UPDATE_URL = 'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json';
+const APP_VER = 48;
+const APP_VER_NAME = '0.45';
+const DEFAULT_UPDATE_URL = 'https://raw.githubusercontent.com/RedustUnofficial/NightRead/main/version.json';
 const UPDATE_URLS = [
-  'https://raw.githubusercontent.com/alisonredust-sys/NightRead/main/version.json',
-  'https://cdn.jsdelivr.net/gh/alisonredust-sys/NightRead@main/version.json',
+  'https://raw.githubusercontent.com/RedustUnofficial/NightRead/main/version.json',
+  'https://cdn.jsdelivr.net/gh/RedustUnofficial/NightRead@main/version.json',
 ];
 // API 直读文件内容，不经过 raw 的 5 分钟 CDN 缓存
-const UPDATE_API = 'https://api.github.com/repos/alisonredust-sys/NightRead/contents/version.json';
+const UPDATE_API = 'https://api.github.com/repos/RedustUnofficial/NightRead/contents/version.json';
 
 const DEFAULT_TUNE = {
   tempShort: 1.0, tempLong: 0.85, tempDoujin: 0.9,
